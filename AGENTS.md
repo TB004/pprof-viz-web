@@ -7,15 +7,23 @@ cheaply belong here.
 ## Commands
 
 Run everything through `just` (see the [Justfile](Justfile) for the full list). `just verify`
-(check + lint + format-check) is the gate a change must pass. On top of that, PR CI asserts
-the generated protobuf client is not stale, runs `just vuln` and builds the static site — but
-it never builds the container image, so nothing tests
-[packaging/Caddyfile](packaging/Caddyfile). Changes to it are only exercised by `just image`
-locally and by the release workflow.
+(check + lint + format-check + server-check) is the gate a change must pass; it needs Go as
+well as Bun. On top of that, PR CI asserts the generated protobuf client is not stale, runs
+`just vuln`, builds the static site and builds (without pushing) the multi-arch `release`
+image from it.
 
-There are two Containerfiles in `packaging/` and they must stay in sync: `Containerfile`
-builds from source, `Containerfile.dist` packages an existing `build/`. The release workflow
-uses the latter.
+The container image is one [packaging/Dockerfile](packaging/Dockerfile) driven by
+[docker-bake.hcl](docker-bake.hcl). `image` builds the site from source; `dist` and
+`release` replace the Dockerfile's `site` stage with the local `build/` through a named
+context, so the Bun stage never runs. Keep that stage named `site` with the build at its
+root. Both build stages run on `$BUILDPLATFORM` (the site is architecture-independent, Go
+cross-compiles), so a multi-arch build needs no QEMU — don't add a `RUN` to the final
+stage, it is `scratch` and has nothing to run it with. The release workflow passes
+docker/metadata-action's bake file as a second `--file`; it fills the empty
+`docker-metadata-action` target that `release` inherits its tags and labels from.
+
+The Bun version is pinned in three places that must agree: `BUN_VERSION` in the Dockerfile
+and `bun-version` in both workflows.
 
 ## Architecture
 
@@ -35,6 +43,9 @@ holds its service, the logic only it uses, and the components that belong to it.
 - `src/lib/transfer/` — `.ppvzb` bundles, import and export, and their dialogs.
 - `src/lib/components/` — generic presentational pieces (page shell, charts, dialogs);
   `components/ui` is vendored shadcn-svelte.
+- `server/` — the Go static file server the container runs (its own module, stdlib only).
+  It owns the cache headers and the Content Security Policy. It speaks plain HTTP; TLS
+  belongs to the proxy in front of it.
 - `src/routes/` — pages. A component only one page uses sits next to that page's
   `+page.svelte` (SvelteKit ignores files without a `+` prefix).
 
@@ -84,7 +95,7 @@ There is no global error log. An error is shown where it happened:
 - **`.ppvz` is a bare zstd frame wrapping a protobuf `StoredCollection`**, with no wrapper
   header of ours. Do not add one. zstd has no browser
   API, so it is carried as WebAssembly (`src/lib/archive/codec.ts`), which is why the CSP in
-  `packaging/Caddyfile` needs `wasm-unsafe-eval`.
+  the CSP in `server/main.go` needs `wasm-unsafe-eval`.
 - **The zstd wasm module is per-document, and its results are views into its
   heap.** `codec.ts` therefore loads the module once, at module level, for the
   whole tab, and copies every result: calling the module's `init()` again
@@ -125,8 +136,8 @@ There is no global error log. An error is shown where it happened:
 ## Licensing
 
 GPL-3.0-or-later. **Every new first-party source file gets a header**, in that file's comment
-syntax (`//` for `.ts`/`.js`, an HTML comment above the `<script>` block for `.svelte`, `#` for
-shell and the Caddyfile/Containerfile):
+syntax (`//` for `.ts`/`.js`/`.go`, an HTML comment above the `<script>` block for `.svelte`, `#` for
+shell and the Dockerfile and bake file):
 
 ```
 // Copyright (C) 2026 Tizian Bahr

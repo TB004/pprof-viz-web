@@ -1,6 +1,7 @@
 # Publishes two artifacts for every published release:
 #   - `pprof-viz-web-<tag>.tar.gz` — the static site, for hosting it yourself
-#   - `ghcr.io/<owner>/pprof-viz-web` — Caddy plus that same site
+#   - `ghcr.io/<owner>/pprof-viz-web` — a small Go server plus that same site,
+#     built from it with `docker buildx bake release` (see docker-bake.hcl)
 
 name: Release
 
@@ -24,7 +25,7 @@ jobs:
       - name: Install Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -79,20 +80,15 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/pprof-viz-web
           # `latest` only for a final release — a prerelease tag must not become
-          # what an unqualified `podman pull` resolves to.
+          # what an unqualified `docker pull` resolves to.
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ github.event.release.prerelease == false }}
 
+      # The metadata bake file defines the `docker-metadata-action` target that
+      # `release` inherits its tags and labels from.
       - name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: packaging/Containerfile.dist
-          platforms: linux/amd64,linux/arm64,linux/riscv64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          provenance: mode=max
-          sbom: true
+        env:
+          METADATA_BAKE_FILE: ${{ steps.meta.outputs.bake-file }}
+        run: docker buildx bake --file docker-bake.hcl --file "$METADATA_BAKE_FILE" --push release

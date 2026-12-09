@@ -1,7 +1,6 @@
 # Publishes two artifacts for every published release:
 #   - `pprof-viz-web-<tag>.tar.gz` — the static site, for hosting it yourself
-#   - `ghcr.io/<owner>/pprof-viz-web` — a small Go server plus that same site,
-#     built from it with `docker buildx bake release` (see docker-bake.hcl)
+#   - `ghcr.io/<owner>/pprof-viz-web` — a small Go server plus that same site
 
 name: Release
 
@@ -86,8 +85,6 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ github.event.release.prerelease == false }}
 
-      # The metadata bake file defines the `docker-metadata-action` target that
-      # `release` inherits its tags and labels from.
       - name: Build and push
         env:
           METADATA_BAKE_FILE: ${{ steps.meta.outputs.bake-file }}

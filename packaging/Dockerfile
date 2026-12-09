@@ -1,20 +1,8 @@
 # Copyright (C) 2026 Tizian Bahr
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Build it through `docker buildx bake` (see docker-bake.hcl), which picks the
-# target platforms and where the site comes from:
-#
-#   docker buildx bake --load image   # site built from source
-#   docker buildx bake --load dist    # site taken from an existing build/
-#
-# The image is a static Go binary on scratch. It speaks plain HTTP on port 8080
-# and is meant to sit behind a reverse proxy that terminates TLS: serving over
-# plain HTTP on anything other than localhost leaves the browser without a
-# secure context, which disables the service worker and persistent storage.
-#
-# Nothing runs on the target platform. The site is the same files on every
-# architecture and Go cross-compiles, so both build stages run on the builder's
-# own platform and a multi-arch build needs no emulation.
+# Build through docker-bake.hcl, e.g. `docker buildx bake --load image`. Both
+# build stages run on the build platform, so multi-arch builds need no emulation.
 
 ARG BUN_VERSION=1.4.5
 ARG GO_VERSION=1.27.4
@@ -26,9 +14,7 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run build
 
-# The static site at the root of an otherwise empty stage. The `dist` bake
-# target replaces this stage with the local build/ directory, which skips the
-# Bun stage entirely.
+# Replaced by the local build/ in the `dist` and `release` bake targets.
 FROM scratch AS site
 COPY --from=site-build /app/build /
 

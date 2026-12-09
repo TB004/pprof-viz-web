@@ -84,10 +84,8 @@ just image          # docker buildx bake --load image
 just serve          # docker run --rm -p 8080:8080 pprof-viz-web
 ```
 
-The image is `scratch` with a single static Go binary ([`server/`](server/main.go)) and the
-build, running as an unprivileged user. It holds the whole site in memory, gzip included, and
-sets the cache and security headers, including the Content Security Policy. There is nothing
-to persist. It reads three environment variables:
+The image is `scratch` with a static Go server ([`server/`](server)) and the site. It reads
+three environment variables:
 
 | Variable            | Default | Purpose                                                       |
 | ------------------- | ------- | ------------------------------------------------------------- |
@@ -95,20 +93,7 @@ to persist. It reads three environment variables:
 | `SITE_ROOT`         | `/srv`  | Directory to serve.                                            |
 | `COLLECTOR_ORIGINS` | `*`     | Space-separated origins the CSP lets the app connect to.       |
 
-The server speaks plain HTTP/1.1 only. Put a reverse proxy in front of it for TLS, HTTP/2 and
-HTTP/3, for example:
-
-```bash
-docker run -d --name pprof-viz-web \
-  -e COLLECTOR_ORIGINS="https://agent.internal:9090" \
-  ghcr.io/tb004/pprof-viz-web:latest
-```
-
-```caddyfile
-ppvz.example.com {
-	reverse_proxy pprof-viz-web:8080
-}
-```
+It speaks plain HTTP only; put a reverse proxy in front of it for TLS.
 
 > **Serve it over HTTPS.** Service workers, the Origin Private File System and persistent
 > storage all require a secure context. `localhost` counts as one; a bare IP over plain HTTP

@@ -19,7 +19,7 @@ and you are credited in it unless you prefer not to be.
 
 In scope is everything in this repository: the web app, the `.ppvz` and `.ppvzb` file
 handling (imported files are untrusted input), the service worker, and the container
-image including its Caddy configuration and Content Security Policy.
+image including its static file server (`server/`) and Content Security Policy.
 
 Issues in the collector embedded in your Go service belong to that project. If you are
 unsure which side a problem is on, report it here.

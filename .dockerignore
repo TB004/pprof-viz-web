@@ -2,4 +2,5 @@
 .github
 .svelte-kit
 node_modules
+build
 *.md

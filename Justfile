@@ -27,20 +27,39 @@ build:
 preview:
     bun run preview
 
-# Build the self-hosted container image from source
+# Build the container image from source for this machine's platform
 [group('Container')]
 image TAG="pprof-viz-web":
-    podman build --format docker -t {{ TAG }} -f packaging/Containerfile .
+    TAG={{ TAG }} docker buildx bake --load image
 
 # Package an already-built `build/` directory into the container image
 [group('Container')]
 image-dist TAG="pprof-viz-web": build
-    podman build --format docker -t {{ TAG }} -f packaging/Containerfile.dist .
+    TAG={{ TAG }} docker buildx bake --load dist
+
+# Build the multi-arch release image without pushing it
+[group('Container')]
+image-release: build
+    docker buildx bake release
 
 # Run the container image locally
 [group('Container')]
 serve PORT="8080" TAG="pprof-viz-web":
-    podman run --rm -p {{ PORT }}:80 {{ TAG }}
+    docker run --rm -p {{ PORT }}:8080 {{ TAG }}
+
+# Serve `build/` with the Go server, as the container does
+[group('Server')]
+[working-directory('server')]
+server PORT="8080": build
+    LISTEN_ADDRESS=127.0.0.1:{{ PORT }} SITE_ROOT=../build go run .
+
+# Check formatting, vet and test the Go server
+[group('Server')]
+[working-directory('server')]
+server-check:
+    @test -z "$(gofmt -l .)" || { gofmt -l .; echo "Go sources are not formatted — run 'gofmt -w server'"; exit 1; }
+    go vet ./...
+    go test ./...
 
 # Run the type checker
 [group('Quality')]
@@ -69,7 +88,7 @@ format-check:
 
 # Run the main verification pipeline
 [group('Quality')]
-verify: check lint format-check
+verify: check lint format-check server-check
 
 # Report known vulnerabilities and outdated dependencies
 [group('Maintenance')]

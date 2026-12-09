@@ -27,7 +27,7 @@ collection behavior, memory allocation and scheduler latencies, as they happen.
   collections as compressed `.ppvz` files in the Origin Private File System. Nothing is
   uploaded anywhere.
 - **📈 Dedicated Dashboards**: Route-based views for CPU, GC, Memory, Scheduler and more.
-- **🐳 Self-Hosted**: Ships as a small Caddy container image you can run with Podman or Docker.
+- **🐳 Self-Hosted**: Ships as a tiny scratch container image: a static Go server plus the site.
 
 ## 📸 Screenshots
 
@@ -45,6 +45,8 @@ Every page comes in a light and a dark theme; pick one in Settings or follow the
 
 - [Bun](https://bun.sh/) (package manager)
 - [Just](https://github.com/casey/just) (task runner)
+- [Go](https://go.dev/) 1.27 (the static file server in `server/`)
+- [Docker](https://docs.docker.com/) with Buildx (container image only)
 - A running instance of [`pprof-viz-collector`](https://github.com/TB004/pprof-viz-collector)
 
 ### 📥 Development
@@ -68,37 +70,30 @@ just preview
 
 ## 🐳 Self-Hosting
 
-Every release publishes a multi-arch image and a `pprof-viz-web-<tag>.tar.gz` of the static
-site. Pull the image:
+Every release publishes an image for `linux/amd64`, `linux/arm64` and `linux/riscv64`, and a
+`pprof-viz-web-<tag>.tar.gz` of the static site. Pull the image:
 
 ```bash
-podman run --rm -p 8080:80 ghcr.io/tb004/pprof-viz-web:latest
+docker run --rm -p 8080:8080 ghcr.io/tb004/pprof-viz-web:latest
 ```
 
-Or build it yourself:
+Or build it yourself with [`docker buildx bake`](docker-bake.hcl):
 
 ```bash
-just image          # podman build --format docker -t pprof-viz-web -f packaging/Containerfile .
-just serve          # podman run --rm -p 8080:80 pprof-viz-web
+just image          # docker buildx bake --load image
+just serve          # docker run --rm -p 8080:8080 pprof-viz-web
 ```
 
-The image is Caddy plus the static build; there is nothing to persist except Caddy's
-certificate store. [`packaging/Caddyfile`](packaging/Caddyfile) reads three
-environment variables:
+The image is `scratch` with a static Go server ([`server/`](server)) and the site. It reads
+three environment variables:
 
 | Variable            | Default | Purpose                                                       |
 | ------------------- | ------- | ------------------------------------------------------------- |
-| `SITE_ADDRESS`      | `:80`   | Caddy site address; set a hostname for automatic HTTPS.        |
+| `LISTEN_ADDRESS`    | `:8080` | Address to listen on.                                          |
 | `SITE_ROOT`         | `/srv`  | Directory to serve.                                            |
-| `COLLECTOR_ORIGINS` | `*`     | Origins the CSP allows the app to connect to.                  |
+| `COLLECTOR_ORIGINS` | `*`     | Space-separated origins the CSP lets the app connect to.       |
 
-```bash
-podman run --rm -p 443:443 -p 80:80 \
-  -e SITE_ADDRESS=ppvz.example.com \
-  -e COLLECTOR_ORIGINS="https://agent.internal:9090" \
-  -v pprof-viz-caddy:/data \
-  ghcr.io/tb004/pprof-viz-web:latest
-```
+It speaks plain HTTP only; put a reverse proxy in front of it for TLS.
 
 > **Serve it over HTTPS.** Service workers, the Origin Private File System and persistent
 > storage all require a secure context. `localhost` counts as one; a bare IP over plain HTTP

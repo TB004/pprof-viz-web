@@ -7,18 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestHealthcheck(t *testing.T) {
 	srv := httptest.NewServer(newHandler(testSite(t), contentSecurityPolicy("*")))
 	defer srv.Close()
-	if err := healthcheck(srv.Listener.Addr().String()); err != nil {
-		t.Fatal(err)
-	}
+	assert.NoError(t, healthcheck(srv.Listener.Addr().String()))
 
 	broken := httptest.NewServer(http.NotFoundHandler())
 	defer broken.Close()
-	if err := healthcheck(broken.Listener.Addr().String()); err == nil {
-		t.Fatal("healthcheck passed against a server answering 404")
-	}
+	assert.Error(t, healthcheck(broken.Listener.Addr().String()))
 }

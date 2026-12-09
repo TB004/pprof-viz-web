@@ -8,8 +8,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func serve(t *testing.T, s site, method, target string, header http.Header) *http.Response {
@@ -28,15 +30,11 @@ func readBody(t *testing.T, resp *http.Response) string {
 	var r io.Reader = resp.Body
 	if resp.Header.Get("Content-Encoding") == "gzip" {
 		zr, err := gzip.NewReader(resp.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		r = zr
 	}
 	b, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return string(b)
 }
 
@@ -58,15 +56,9 @@ func TestHeaders(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
 			resp := serve(t, s, http.MethodGet, tt.path, nil)
-			if resp.StatusCode != http.StatusOK {
-				t.Fatalf("status %d", resp.StatusCode)
-			}
-			if got := resp.Header.Get("Content-Type"); got != tt.contentType {
-				t.Errorf("Content-Type %q, want %q", got, tt.contentType)
-			}
-			if got := resp.Header.Get("Cache-Control"); got != tt.cacheControl {
-				t.Errorf("Cache-Control %q, want %q", got, tt.cacheControl)
-			}
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			assert.Equal(t, tt.contentType, resp.Header.Get("Content-Type"))
+			assert.Equal(t, tt.cacheControl, resp.Header.Get("Cache-Control"))
 		})
 	}
 }
@@ -79,31 +71,28 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 		serve(t, s, http.MethodPost, "/", nil),
 	} {
 		for _, kv := range securityHeaders {
-			if got := resp.Header.Get(kv[0]); got != kv[1] {
-				t.Errorf("status %d: %s = %q, want %q", resp.StatusCode, kv[0], got, kv[1])
-			}
+			assert.Equal(t, kv[1], resp.Header.Get(kv[0]), "status %d", resp.StatusCode)
 		}
 		csp := resp.Header.Get("Content-Security-Policy")
-		if !strings.Contains(csp, "connect-src 'self' https://agent.internal:9090;") ||
-			!strings.Contains(csp, "'wasm-unsafe-eval'") {
-			t.Errorf("status %d: Content-Security-Policy %q", resp.StatusCode, csp)
-		}
+		assert.Contains(t, csp, "connect-src 'self' https://agent.internal:9090;")
+		assert.Contains(t, csp, "'wasm-unsafe-eval'")
 	}
 }
 
 func TestStatusCodes(t *testing.T) {
 	s := testSite(t)
-	if resp := serve(t, s, http.MethodGet, "/_app/immutable/chunks/gone.js", nil); resp.StatusCode != http.StatusNotFound {
-		t.Errorf("missing chunk: status %d", resp.StatusCode)
-	}
-	resp := serve(t, s, http.MethodPost, "/", nil)
-	if resp.StatusCode != http.StatusMethodNotAllowed || resp.Header.Get("Allow") != "GET, HEAD" {
-		t.Errorf("POST: status %d, Allow %q", resp.StatusCode, resp.Header.Get("Allow"))
-	}
+
+	resp := serve(t, s, http.MethodGet, "/_app/immutable/chunks/gone.js", nil)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+	resp = serve(t, s, http.MethodPost, "/", nil)
+	assert.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode)
+	assert.Equal(t, "GET, HEAD", resp.Header.Get("Allow"))
+
 	resp = serve(t, s, http.MethodHead, "/", nil)
-	if resp.StatusCode != http.StatusOK || readBody(t, resp) != "" || resp.Header.Get("Content-Length") == "" {
-		t.Errorf("HEAD: status %d, Content-Length %q", resp.StatusCode, resp.Header.Get("Content-Length"))
-	}
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.NotEmpty(t, resp.Header.Get("Content-Length"))
+	assert.Empty(t, readBody(t, resp))
 }
 
 func TestGzip(t *testing.T) {
@@ -122,46 +111,31 @@ func TestGzip(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.acceptEncoding, func(t *testing.T) {
 			resp := serve(t, s, http.MethodGet, "/", http.Header{"Accept-Encoding": {tt.acceptEncoding}})
-			if got := resp.Header.Get("Content-Encoding") == "gzip"; got != tt.gzip {
-				t.Fatalf("gzip %v, want %v", got, tt.gzip)
-			}
-			if resp.Header.Get("Vary") != "Accept-Encoding" {
-				t.Errorf("Vary %q", resp.Header.Get("Vary"))
-			}
-			if resp.Header.Get("Content-Length") == "" {
-				t.Error("no Content-Length")
-			}
-			if got := readBody(t, resp); got != indexHTML {
-				t.Errorf("body %q", got)
-			}
+			assert.Equal(t, tt.gzip, resp.Header.Get("Content-Encoding") == "gzip")
+			assert.Equal(t, "Accept-Encoding", resp.Header.Get("Vary"))
+			assert.NotEmpty(t, resp.Header.Get("Content-Length"))
+			assert.Equal(t, indexHTML, readBody(t, resp))
 		})
 	}
 
 	// Too small to be worth compressing, and not a compressible type.
 	for _, p := range []string{"/manifest.webmanifest", "/icons/icon-32.png"} {
 		resp := serve(t, s, http.MethodGet, p, http.Header{"Accept-Encoding": {"gzip"}})
-		if resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Vary") != "" {
-			t.Errorf("%s: Content-Encoding %q, Vary %q", p, resp.Header.Get("Content-Encoding"), resp.Header.Get("Vary"))
-		}
+		assert.Empty(t, resp.Header.Get("Content-Encoding"), p)
+		assert.Empty(t, resp.Header.Get("Vary"), p)
 	}
 }
 
 func TestConditionalRequests(t *testing.T) {
 	s := testSite(t)
+	etags := map[string]string{}
 	for _, enc := range []string{"", "gzip"} {
-		first := serve(t, s, http.MethodGet, "/gc", http.Header{"Accept-Encoding": {enc}})
-		etag := first.Header.Get("ETag")
-		if etag == "" {
-			t.Fatalf("%q: no ETag", enc)
-		}
+		etag := serve(t, s, http.MethodGet, "/gc", http.Header{"Accept-Encoding": {enc}}).Header.Get("ETag")
+		require.NotEmpty(t, etag, enc)
+		etags[enc] = etag
+
 		again := serve(t, s, http.MethodGet, "/gc", http.Header{"Accept-Encoding": {enc}, "If-None-Match": {etag}})
-		if again.StatusCode != http.StatusNotModified {
-			t.Errorf("%q: revalidation status %d", enc, again.StatusCode)
-		}
+		assert.Equal(t, http.StatusNotModified, again.StatusCode, enc)
 	}
-	plain := serve(t, s, http.MethodGet, "/gc", nil).Header.Get("ETag")
-	gzipped := serve(t, s, http.MethodGet, "/gc", http.Header{"Accept-Encoding": {"gzip"}}).Header.Get("ETag")
-	if plain == gzipped {
-		t.Errorf("plain and gzip representations share the ETag %s", plain)
-	}
+	assert.NotEqual(t, etags[""], etags["gzip"], "plain and gzip representations share an ETag")
 }

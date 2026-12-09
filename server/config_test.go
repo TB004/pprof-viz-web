@@ -5,6 +5,9 @@ package main
 
 import (
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestLoadConfig(t *testing.T) {
@@ -13,24 +16,15 @@ func TestLoadConfig(t *testing.T) {
 	}
 
 	cfg, err := loadConfig(env(nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg != (config{":8080", "/srv", "*"}) {
-		t.Errorf("defaults %+v", cfg)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, config{":8080", "/srv", "*"}, cfg)
 
 	cfg, err = loadConfig(env(map[string]string{"COLLECTOR_ORIGINS": "  https://a.example:9090\n https://b.example "}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.collectorOrigins != "https://a.example:9090 https://b.example" {
-		t.Errorf("collectorOrigins %q", cfg.collectorOrigins)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, "https://a.example:9090 https://b.example", cfg.collectorOrigins)
 
 	for _, bad := range []string{"https://a.example; script-src *", "https://a.example, https://b.example", "a\x00b"} {
-		if _, err := loadConfig(env(map[string]string{"COLLECTOR_ORIGINS": bad})); err == nil {
-			t.Errorf("accepted COLLECTOR_ORIGINS %q", bad)
-		}
+		_, err := loadConfig(env(map[string]string{"COLLECTOR_ORIGINS": bad}))
+		assert.Error(t, err, bad)
 	}
 }

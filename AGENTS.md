@@ -37,8 +37,8 @@ holds its service, the logic only it uses, and the components that belong to it.
 - `src/lib/transfer/` — `.ppvzb` bundles, import and export, and their dialogs.
 - `src/lib/components/` — generic presentational pieces (page shell, charts, dialogs);
   `components/ui` is vendored shadcn-svelte.
-- `server/` — the Go static file server the container runs (stdlib only). It owns the cache
-  headers and the Content Security Policy.
+- `server/` — the Go static file server the container runs (stdlib only; testify in tests).
+  It owns the cache headers and the Content Security Policy.
 - `src/routes/` — pages. A component only one page uses sits next to that page's
   `+page.svelte` (SvelteKit ignores files without a `+` prefix).
 

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var (
@@ -29,9 +32,7 @@ func testSite(t *testing.T) site {
 		"_app/immutable/assets/geist.woff2": {Data: []byte("wOF2")},
 		".hidden":                           {Data: []byte("secret")},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return s
 }
 
@@ -39,7 +40,7 @@ func TestLookup(t *testing.T) {
 	s := testSite(t)
 	tests := []struct {
 		path string
-		want string // the body served, or "" for a 404
+		want string // the body served, or "" for none
 	}{
 		{"/", indexHTML},
 		{"/index.html", indexHTML},
@@ -59,20 +60,17 @@ func TestLookup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
 			a := s.lookup(tt.path)
-			switch {
-			case tt.want == "" && a != nil:
-				t.Fatalf("got %q, want no file", a.body)
-			case tt.want != "" && a == nil:
-				t.Fatal("got no file")
-			case a != nil && string(a.body) != tt.want:
-				t.Fatalf("got %q, want %q", a.body, tt.want)
+			if tt.want == "" {
+				assert.Nil(t, a)
+				return
 			}
+			require.NotNil(t, a)
+			assert.Equal(t, tt.want, string(a.body))
 		})
 	}
 }
 
 func TestLoadSiteRequiresIndex(t *testing.T) {
-	if _, err := loadSite(fstest.MapFS{"gc.html": {Data: []byte("gc")}}); err == nil {
-		t.Fatal("loaded a site without index.html")
-	}
+	_, err := loadSite(fstest.MapFS{"gc.html": {Data: []byte("gc")}})
+	assert.Error(t, err)
 }

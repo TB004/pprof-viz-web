@@ -115,8 +115,8 @@ async function confirm() {
 	bind:open={
 		() => staged !== null || reading.error !== null,
 		(open) => {
-	if (!open) close();
-}
+			if (!open) close();
+		}
 	}
 >
 	<Dialog.Content class="sm:max-w-[540px]">

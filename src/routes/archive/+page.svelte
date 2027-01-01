@@ -280,8 +280,8 @@ async function confirmDelete() {
 	bind:open={
 		() => editTarget !== null,
 		(open) => {
-	if (!open) editTarget = null;
-}
+			if (!open) editTarget = null;
+		}
 	}
 	title="Edit collection"
 	subtitle="Update the name and description of this saved collection."
@@ -297,8 +297,8 @@ async function confirmDelete() {
 	bind:open={
 		() => deleteTarget !== null,
 		(open) => {
-	if (!open) deleteTarget = null;
-}
+			if (!open) deleteTarget = null;
+		}
 	}
 	title="Delete collection"
 	description={`Delete “${deleteTarget?.name}” and its .ppvz file. This cannot be undone.`}

@@ -191,9 +191,9 @@ const kindClass = {
 			bind:value={
 				() => perPage,
 				(v) => {
-	perPage = v;
-	pageNo = 1;
-}
+					perPage = v;
+					pageNo = 1;
+				}
 			}
 			options={[25, 50, 100].map((n) => ({ value: n, label: String(n) }))}
 		/>
